@@ -168,7 +168,9 @@ window.addEventListener('DOMContentLoaded', function () {
                         pendingExits.push({ fromId: thenExitId, fromSide: 'right', y: gy(L + 1) });
                         curX[L] = Math.max(gx(L), gx(L + 1) || 0);
                     } else {
-                        // No else: yes-branch is a dead end; only diamond "no" path continues
+                        // No else: the yes-branch merges back into the node after endif,
+                        // together with the diamond's "no" path.
+                        pendingExits.push({ fromId: thenExitId, fromSide: 'right', y: gy(L + 1) });
                         var dId2 = lastDiamondId[L];
                         if (dId2 !== undefined) {
                             var noSide = diamondType[dId2] === 'if2' ? 'right' : 'bottom';
