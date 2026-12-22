@@ -149,7 +149,15 @@
         return path;
     }
 
-    function bezierD(x1, y1, side1, x2, y2, side2) {
+    function bezierD(x1, y1, side1, x2, y2, side2, yb) {
+        // Bottom-to-bottom (a diamond's "no" path skipping ahead): straight
+        // down, across and up, instead of a big arc. Exactly 4 points, so
+        // export.js's drawArrow still finds the last segment at n[4..7].
+        // yb is the shared depth computed in tick().
+        if (side1 === 'bottom' && side2 === 'bottom') {
+            if (yb === undefined) yb = Math.max(y1, y2) + 60 * (window._chartScale || 1);
+            return 'M ' + x1 + ',' + y1 + ' L ' + x1 + ',' + yb + ' L ' + x2 + ',' + yb + ' L ' + x2 + ',' + y2;
+        }
         var dist = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
         var cp = Math.min(dist / 2, Math.max(20, dist * 0.4));
 
@@ -184,10 +192,30 @@
 
     function tick() {
         var sw = 1.5 * (window._chartScale || 1);
-        connections.forEach(function (c) {
-            var p1 = edgePt(c.from, c.fromSide);
-            var p2 = edgePt(c.to, c.toSide);
-            c.path.setAttribute('d', bezierD(p1[0], p1[1], c.fromSide, p2[0], p2[1], c.toSide));
+        var gap = 60 * (window._chartScale || 1);
+        var pts = connections.map(function (c) {
+            var p1 = edgePt(c.from, c.fromSide), p2 = edgePt(c.to, c.toSide);
+            var bb = c.fromSide === 'bottom' && c.toSide === 'bottom';
+            return { p1: p1, p2: p2, bb: bb, yb: bb ? Math.max(p1[1], p2[1]) + gap : undefined };
+        });
+        // Bottom-to-bottom lines that share a node (chained ifs) run at one
+        // depth, so they form one straight line instead of small steps.
+        for (var pass = 0, changed = true; changed && pass < connections.length; pass++) {
+            changed = false;
+            for (var a = 0; a < connections.length; a++) {
+                if (!pts[a].bb) continue;
+                for (var b = a + 1; b < connections.length; b++) {
+                    if (!pts[b].bb) continue;
+                    var A = connections[a], B = connections[b];
+                    if (A.from !== B.from && A.from !== B.to && A.to !== B.from && A.to !== B.to) continue;
+                    var m = Math.max(pts[a].yb, pts[b].yb);
+                    if (pts[a].yb !== m || pts[b].yb !== m) { pts[a].yb = pts[b].yb = m; changed = true; }
+                }
+            }
+        }
+        connections.forEach(function (c, k) {
+            var q = pts[k];
+            c.path.setAttribute('d', bezierD(q.p1[0], q.p1[1], c.fromSide, q.p2[0], q.p2[1], c.toSide, q.yb));
             c.path.setAttribute('stroke-width', sw);
         });
         if (pendingFrom && tempPath) {
