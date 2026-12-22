@@ -21,7 +21,10 @@ window.addEventListener('DOMContentLoaded', function () {
     // Exits that leave downward (a diamond's bottom "no" path) or come from a lower
     // row enter the next node from below, so the line doesn't cut through the
     // branch nodes sitting between them on the way to the node's left side.
-    function exitEntrySide(ex, L) {
+    // A diamond's bottom tip is one of its own exits, so a merge enters a
+    // diamond at its left tip, joining the line that already arrives there.
+    function exitEntrySide(ex, L, id) {
+        if (tokens[id] === 'if' || tokens[id] === 'if2') return 'left';
         if (ex.fromSide === 'bottom') return 'bottom';
         if (ex.y !== undefined && ex.y > gy(L)) return 'bottom';
         return 'left';
@@ -30,12 +33,12 @@ window.addEventListener('DOMContentLoaded', function () {
     function connectToPrev(L, id) {
         // Diamond "no" chain exits: drain onto the very next node (connects chained ifs)
         pendingNoPathExits.forEach(function (ex) {
-            autoConns.push({ fromId: ex.fromId, fromSide: ex.fromSide, toId: id, toSide: exitEntrySide(ex, L) });
+            autoConns.push({ fromId: ex.fromId, fromSide: ex.fromSide, toId: id, toSide: exitEntrySide(ex, L, id) });
         });
         pendingNoPathExits = [];
 
         pendingExits.forEach(function (ex) {
-            autoConns.push({ fromId: ex.fromId, fromSide: ex.fromSide, toId: id, toSide: exitEntrySide(ex, L) });
+            autoConns.push({ fromId: ex.fromId, fromSide: ex.fromSide, toId: id, toSide: exitEntrySide(ex, L, id) });
         });
         pendingExits = [];
 
@@ -244,7 +247,8 @@ window.addEventListener('DOMContentLoaded', function () {
                     advance(L);
                     var fileId = '__f' + i;
                     mkProcFile(L, spot.x, fileLabel !== 'none' ? fileLabel : '', fileId, true, gy(L) - spot.up);
-                    autoConns.push({ fromId: fileId, fromSide: 'bottom', toId: i, toSide: spot.toSide });
+                    if (spot.below) maxPlacedY = Math.max(maxPlacedY, gy(L) - spot.up);
+                    autoConns.push({ fromId: fileId, fromSide: spot.fromSide, toId: i, toSide: spot.toSide });
                 } else {
                     mkProcDb(L, gx(L), trimmedDb, i);
                     advance(L);
@@ -269,10 +273,11 @@ window.addEventListener('DOMContentLoaded', function () {
                         // Process first so connectToPrev chains prev → process
                         mkProcDoc(L, colX, pLabel, pUrl, i);
                         advance(L);
-                        // File placed above process (or beside the incoming line, see attachedFileSpot)
+                        // File placed above the process (or below it, see attachedFileSpot)
                         var fileId = '__f' + i;
                         mkProcFile(L, spot.x, fileLabel !== 'none' ? fileLabel : '', fileId, true, gy(L) - spot.up);
-                        autoConns.push({ fromId: fileId, fromSide: 'bottom', toId: i, toSide: spot.toSide });
+                        if (spot.below) maxPlacedY = Math.max(maxPlacedY, gy(L) - spot.up);
+                        autoConns.push({ fromId: fileId, fromSide: spot.fromSide, toId: i, toSide: spot.toSide });
                     } else {
                         var um = trimmed.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
                         var nodeLabel = um ? um[1].trim() : trimmed;
@@ -315,11 +320,10 @@ window.addEventListener('DOMContentLoaded', function () {
     // branch) that spot is on the incoming line, so shift it beside the line.
     function attachedFileSpot(colX) {
         var fromTop = pendingBranch && pendingBranch.toSide === 'top';
-        if (!fromTop) return { x: colX, up: 180, toSide: 'top' };
-        // Slightly lower than usual so it clears the row above.
-        var shift = NODE_W / 2 + 40;
-        return colX - shift >= 0 ? { x: colX - shift, up: 165, toSide: 'left' }
-                                 : { x: colX + shift, up: 165, toSide: 'right' };
+        if (!fromTop) return { x: colX, up: 180, fromSide: 'bottom', toSide: 'top' };
+        // The node's top is taken by the incoming line, so the file goes below
+        // the node, where no flow line runs.
+        return { x: colX, up: -180, fromSide: 'top', toSide: 'bottom', below: true };
     }
 
     function mkProcFile(L, px, label, id, skipConn, overrideY) {

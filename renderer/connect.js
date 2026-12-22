@@ -81,7 +81,8 @@
             if (!fromEl || !toEl) return;
             var path = makePath(false);
             svg.appendChild(path);
-            connections.push({ from: fromEl, fromSide: c.fromSide, to: toEl, toSide: c.toSide, path: path });
+            connections.push({ from: fromEl, fromSide: c.fromSide, to: toEl, toSide: c.toSide, path: path,
+                               file: /^__f/.test(String(c.fromId)) });
         });
     }
 
@@ -149,15 +150,85 @@
         return path;
     }
 
-    function bezierD(x1, y1, side1, x2, y2, side2, yb) {
-        // Bottom-to-bottom (a diamond's "no" path skipping ahead): straight
-        // down, across and up, instead of a big arc. Exactly 4 points, so
-        // export.js's drawArrow still finds the last segment at n[4..7].
-        // yb is the shared depth computed in tick().
-        if (side1 === 'bottom' && side2 === 'bottom') {
-            if (yb === undefined) yb = Math.max(y1, y2) + 60 * (window._chartScale || 1);
-            return 'M ' + x1 + ',' + y1 + ' L ' + x1 + ',' + yb + ' L ' + x2 + ',' + yb + ' L ' + x2 + ',' + y2;
+    function isHoriz(s) { return s === 'left' || s === 'right'; }
+
+    // True when the plain route works: the target lies in the direction the
+    // line leaves p1 and enters p2, so no detour around the boxes is needed.
+    function isForward(x1, y1, s1, x2, y2, s2) {
+        var okX1 = s1 === 'right' ? x2 >= x1 : s1 === 'left' ? x2 <= x1 : true;
+        var okY1 = s1 === 'bottom' ? y2 >= y1 : s1 === 'top' ? y2 <= y1 : true;
+        var okX2 = s2 === 'left' ? x1 <= x2 : s2 === 'right' ? x1 >= x2 : true;
+        var okY2 = s2 === 'top' ? y1 <= y2 : s2 === 'bottom' ? y1 >= y2 : true;
+        return okX1 && okY1 && okX2 && okY2;
+    }
+
+    // Connection lines are straight horizontal/vertical segments between side
+    // midpoints. export.js draws the same path data and takes the arrow
+    // direction from the last segment.
+    function orthoD(x1, y1, s1, x2, y2, s2, yb) {
+        var sc = window._chartScale || 1, st = 20 * sc, gap = 60 * sc;
+        var pts = [[x1, y1]];
+        var fwd = isForward(x1, y1, s1, x2, y2, s2);
+        if (s1 === 'bottom' && s2 === 'bottom') {
+            // a diamond's "no" path skipping ahead; yb is shared in tick()
+            if (yb === undefined) yb = Math.max(y1, y2) + gap;
+            pts.push([x1, yb], [x2, yb]);
+        } else if (s1 === 'top' && s2 === 'top') {
+            var yt = Math.min(y1, y2) - gap;
+            pts.push([x1, yt], [x2, yt]);
+        } else if (isHoriz(s1) && isHoriz(s2)) {
+            if (fwd) {
+                var mx = (x1 + x2) / 2;
+                pts.push([mx, y1], [mx, y2]);
+            } else {
+                var ax = x1 + (s1 === 'right' ? st : -st), bx = x2 + (s2 === 'right' ? st : -st), my = (y1 + y2) / 2;
+                pts.push([ax, y1], [ax, my], [bx, my], [bx, y2]);
+            }
+        } else if (!isHoriz(s1) && !isHoriz(s2)) {
+            if (fwd) {
+                var my2 = (y1 + y2) / 2;
+                pts.push([x1, my2], [x2, my2]);
+            } else {
+                var ay = y1 + (s1 === 'bottom' ? st : -st), by = y2 + (s2 === 'bottom' ? st : -st), mx2 = (x1 + x2) / 2;
+                pts.push([x1, ay], [mx2, ay], [mx2, by], [x2, by]);
+            }
+        } else if (isHoriz(s1)) {
+            if (fwd) pts.push([x2, y1]);
+            else {
+                var ax2 = x1 + (s1 === 'right' ? st : -st), by2 = y2 + (s2 === 'bottom' ? st : -st);
+                pts.push([ax2, y1], [ax2, by2], [x2, by2]);
+            }
+        } else {
+            if (fwd) pts.push([x1, y2]);
+            else {
+                var ay2 = y1 + (s1 === 'bottom' ? st : -st), bx2 = x2 + (s2 === 'right' ? st : -st);
+                pts.push([x1, ay2], [bx2, ay2], [bx2, y2]);
+            }
         }
+        pts.push([x2, y2]);
+        var d = '';
+        pts.forEach(function (p, i) {
+            if (i > 0 && p[0] === pts[i - 1][0] && p[1] === pts[i - 1][1]) return;
+            d += (d ? ' L ' : 'M ') + p[0] + ',' + p[1];
+        });
+        return d;
+    }
+
+    // An attached file isn't a flow step, so after it is dragged its line
+    // leaves from whichever side faces the node.
+    function fileSides(c) {
+        var p1 = edgePt(c.from, c.fromSide), p2 = edgePt(c.to, c.toSide);
+        if (isForward(p1[0], p1[1], c.fromSide, p2[0], p2[1], c.toSide)) return [c.fromSide, c.toSide];
+        var f = c.from.getBoundingClientRect(), t = c.to.getBoundingClientRect();
+        var hgap = Math.max(t.left - f.right, f.left - t.right);
+        var vgap = Math.max(t.top - f.bottom, f.top - t.bottom);
+        var dx = (t.left + t.right - f.left - f.right) / 2, dy = (t.top + t.bottom - f.top - f.bottom) / 2;
+        if (vgap >= hgap) return dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
+        return dx > 0 ? ['right', 'left'] : ['left', 'right'];
+    }
+
+    // Only for the temporary line that follows the mouse while connecting.
+    function bezierD(x1, y1, side1, x2, y2, side2) {
         var dist = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1));
         var cp = Math.min(dist / 2, Math.max(20, dist * 0.4));
 
@@ -194,9 +265,10 @@
         var sw = 1.5 * (window._chartScale || 1);
         var gap = 60 * (window._chartScale || 1);
         var pts = connections.map(function (c) {
-            var p1 = edgePt(c.from, c.fromSide), p2 = edgePt(c.to, c.toSide);
-            var bb = c.fromSide === 'bottom' && c.toSide === 'bottom';
-            return { p1: p1, p2: p2, bb: bb, yb: bb ? Math.max(p1[1], p2[1]) + gap : undefined };
+            var sides = c.file ? fileSides(c) : [c.fromSide, c.toSide];
+            var p1 = edgePt(c.from, sides[0]), p2 = edgePt(c.to, sides[1]);
+            var bb = sides[0] === 'bottom' && sides[1] === 'bottom';
+            return { p1: p1, p2: p2, s1: sides[0], s2: sides[1], bb: bb, yb: bb ? Math.max(p1[1], p2[1]) + gap : undefined };
         });
         // Bottom-to-bottom lines that share a node (chained ifs) run at one
         // depth, so they form one straight line instead of small steps.
@@ -215,7 +287,7 @@
         }
         connections.forEach(function (c, k) {
             var q = pts[k];
-            c.path.setAttribute('d', bezierD(q.p1[0], q.p1[1], c.fromSide, q.p2[0], q.p2[1], c.toSide, q.yb));
+            c.path.setAttribute('d', orthoD(q.p1[0], q.p1[1], q.s1, q.p2[0], q.p2[1], q.s2, q.yb));
             c.path.setAttribute('stroke-width', sw);
         });
         if (pendingFrom && tempPath) {
