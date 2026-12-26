@@ -113,3 +113,34 @@ test('a label embedding a local file still renders, without the file', async () 
         { format: 'png', scale: 1 });
     assert.equal(out.buffer.subarray(1, 4).toString(), 'PNG');
 });
+
+test('#id and .class are removed from labels and reported in the layout', async () => {
+    const out = await r.render('charge card #charge .money\nfix issue #5\nendflow #done', { scale: 1 });
+    const byLabel = Object.fromEntries(out.layout.nodes.map((n) => [n.label, n]));
+    assert.equal(byLabel['charge card'].ref, '#charge');
+    assert.deepEqual(byLabel['charge card'].classes, ['money']);
+    assert.equal(byLabel['fix issue #5'].ref, undefined);
+    assert.ok(out.layout.nodes.some((n) => n.type === 'end' && n.ref === '#done'));
+});
+
+test('style positions nodes, adds connections and reports bad values', async () => {
+    const script = 'a #a\nb #b\nc #c';
+    const plain = await r.render(script, { scale: 1 });
+    const out = await r.render(script, {
+        scale: 1,
+        style: '#c { x: 0; y: 700 }\n#a { fill: url(x) }\n#c:left -> #a:bottom\n.nope { colour: red }',
+    });
+    const pos = (res) => Object.fromEntries(res.layout.nodes.map((n) => [n.ref, n]));
+    const p0 = pos(plain), p1 = pos(out);
+    assert.ok(p1['#c'].y - p1['#a'].y > 300, 'c moved below a');
+    assert.ok(p0['#c'].x - p0['#a'].x > 300, 'c was right of a without style');
+    assert.equal(out.layout.edges.length, plain.layout.edges.length + 1);
+    assert.ok(out.warnings.some((w) => /bad value for fill/.test(w)), out.warnings.join('\n'));
+    assert.ok(out.warnings.some((w) => /unknown property "colour"/.test(w)), out.warnings.join('\n'));
+});
+
+test('style colours reach the drawn nodes', async () => {
+    const red = await r.render('x #x', { scale: 1, style: '#x { fill: #ff0000 }' });
+    const plain = await r.render('x #x', { scale: 1 });
+    assert.notDeepEqual(red.buffer, plain.buffer);
+});

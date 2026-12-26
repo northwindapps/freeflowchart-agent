@@ -88,3 +88,18 @@ test('pageFile numbers only multi-page output', async () => {
     assert.equal(pageFile('/a/chart.png', 1, 1), '/a/chart.png');
     assert.equal(pageFile('/a/chart.png', 2, 3), '/a/chart-2.png');
 });
+
+test('selectors are left out of the outline; style round-trips', async () => {
+    const { toMarkdown, extractScript, extractStyle } = await import('../lib/markdown.js');
+    const script = 'charge card #charge .money\nif ok? #check\n  then\n    fix issue #5\n  endthen\nendif\nendflow done #done\n#lonely';
+    const style = '#charge { fill: #fff2cc }\n#charge:right -> #done:left';
+    const md = toMarkdown(script, { style });
+    assert.match(md, /1\. charge card\n/);
+    assert.match(md, /\*\*Decision:\*\* ok\?\n/);
+    assert.match(md, /fix issue #5/);
+    assert.match(md, /End: done\n/);
+    assert.doesNotMatch(md, /lonely\n\s*\d/);
+    assert.equal(extractScript(md), script);
+    assert.equal(extractStyle(md), style);
+    assert.equal(extractStyle(toMarkdown(script)), '');
+});

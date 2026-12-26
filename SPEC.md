@@ -47,6 +47,64 @@ image stays readable. Each page renders as its own image (PDF: one page each). A
 `pagebreak` inside an `if` block is ignored. Pages are not connected automatically; to
 show a flow continues, end it with e.g. `endflow continues on Payment`.
 
+## Naming nodes: `#id` and `.class`
+
+A node line may end with selectors, like HTML/CSS:
+
+```
+charge card #charge
+retry .error
+endflow payment failed #failed .error
+if card valid? #check
+```
+
+- `#name` gives the node an **ID** (one per node, unique in the whole script). `.name` adds a
+  **class** (any number). Names: a letter, then letters, digits, `-` or `_`.
+- Selectors must be the **last words** of the line, each after a space. They are removed from
+  the label: `charge card #charge` draws a box labelled `charge card`.
+- Words that don't fit the pattern stay in the label: `fix issue #5` (digit), `release v1.2`
+  (no space before the dot), `see #notes here` (not at the end).
+- Selectors work on process, `db`, `file`, `if`/`if2` and `endflow` lines (`endflow #done` is an
+  unlabelled end with ID `done`). A file attached with `<- file(...)` gets the ID `<id>-file`.
+- By themselves they change nothing. They name nodes for a style (below) and appear in the
+  layout as `ref` (`"#charge"`) and `classes`.
+
+## Style (`.flowstyle`)
+
+A style is a small subset of CSS, kept next to the script as `name.flowstyle` (pass it as
+`style` to the MCP tool, `--style` to the CLI, or the CLI picks up `name.flowstyle` next to
+`name.flowscript` by itself). It never changes the flow; it decorates and positions it.
+
+```css
+/* positions, in CSS px from the chart origin */
+#check  { x: 400; y: 40 }
+
+/* colours */
+.error  { fill: #fdecea; border: #d33333; text: #c00000 }
+diamond { fill: lightyellow }
+#charge { border-width: 3; font-weight: bold }
+
+/* extra connection (side: top, right, bottom, left) */
+#charge:right -> #failed:left
+```
+
+- **Selectors:** `#id`, `.class`, or a node type: `process`, `db`, `file`, `diamond`, `endflow`.
+  Comma lists work (`.a, .b { ... }`). Priority as in CSS: `#id` > `.class` > type; among equals
+  the later rule wins. Combined selectors (`.a.b`, `diamond .x`) are not supported.
+- **Properties:** `fill`, `border`, `text` (colours: `#rgb`, `#rrggbb` or a CSS colour name),
+  `border-width` (0–10), `border-style` (`solid`, `dashed`, `dotted`), `font-weight`
+  (`normal`, `bold`). On a diamond only `fill`, `text` and `font-weight` apply. Anything else is
+  ignored and reported as a renderer warning.
+- **Positions:** `x` / `y` move a node; they only work in a rule for exactly one `#id`. Use the
+  layout's node boxes to pick coordinates. Usually leave positions out: the automatic layout is
+  the right default, and the web app writes positions when a person drags nodes.
+- **Connections:** `#a:side -> #b:side` adds a line between two nodes with IDs, e.g. a loop back.
+  Automatic connections are always drawn; don't repeat them here.
+- `/* comments */` are allowed. One statement per line keeps diffs clean.
+
+The same pair of files opens in the web app (https://flowscript-fe2b2.web.app), where people
+can drag nodes, colour them from the toolbar and save both files back.
+
 ## Examples
 
 Linear:
@@ -115,4 +173,24 @@ pagebreak Plan B
 buy SaaS
 configure
 endflow live
+```
+
+Named and styled (script, then style):
+```
+start
+if card valid? #check
+  then
+    charge card #charge
+    endflow paid
+  endthen
+else
+    retry .error
+    endflow payment failed .error
+  endelse
+endif
+```
+```css
+diamond { fill: #fff2cc }
+.error  { fill: #fdecea; text: #c00000 }
+#charge { font-weight: bold }
 ```

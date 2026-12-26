@@ -2,6 +2,8 @@ window.addEventListener('DOMContentLoaded', function () {
     var mainUL = document.querySelector('#main');
     var values = JSON.parse(sessionStorage.getItem('src'));
     if (!values) return;
+    var srcLines = JSON.parse(sessionStorage.getItem('srcLines') || 'null');
+    if (!srcLines || srcLines.length !== values.length) srcLines = null;
 
     var NODE_W = 220, H_GAP = 100, ROW_H = 320, TOP_BUFFER = 200;
     var curX = {}, laneY = {}, diamondX = {}, diamondType = {};
@@ -52,11 +54,45 @@ window.addEventListener('DOMContentLoaded', function () {
     }
 
     // Non-blank tokens. isPageName[i]: token i is the text after "pagebreak" on the same line.
-    var tokens = [], isPageName = [];
+    // tokLine[i]: source line of token i (null when the chart came without line info).
+    var tokens = [], isPageName = [], tokLine = [];
     for (var r = 0; r < values.length; r++) {
         if (!(values[r] && values[r].replace(/\s/g, ''))) continue;
         tokens.push(values[r]);
-        isPageName.push(r > 0 && values[r - 1] === 'pagebreak');
+        tokLine.push(srcLines ? srcLines[r] : null);
+        isPageName.push(r > 0 && values[r - 1] === 'pagebreak' && (!srcLines || srcLines[r] === srcLines[r - 1]));
+    }
+    function sameLine(a, b) { return tokLine[a] === null || tokLine[a] === tokLine[b]; }
+
+    // Selectors (#id .class) at the end of node lines, read over the whole file
+    // so IDs are unique across pages. sel[i].text is the token without them.
+    var RESERVED = FlowScript.RESERVED, sel = [], allIds = {};
+    for (var i = 0; i < tokens.length; i++) {
+        if (RESERVED.indexOf(tokens[i]) >= 0 || isPageName[i]) { sel.push({ text: tokens[i], id: null, classes: [] }); continue; }
+        var s = FlowScript.splitSelectors(tokens[i]);
+        if (s.id && allIds[s.id]) { console.warn('FlowScript: duplicate ID #' + s.id + ' ignored'); s.id = null; }
+        if (s.id) allIds[s.id] = true;
+        sel.push(s);
+    }
+    window._fsAllIds = allIds;
+
+    // Put a node's ID, classes, source line and plain label on its <li>.
+    function tagNode(id, selTok, label) {
+        var li = document.getElementById(String(id));
+        if (!li) return;
+        var s = sel[selTok] || { id: null, classes: [] };
+        if (s.id) li.dataset.fsId = s.id;
+        if (s.classes.length) li.dataset.fsClass = s.classes.join(' ');
+        if (tokLine[selTok] !== null && tokLine[selTok] !== undefined) li.dataset.fsLine = tokLine[selTok];
+        li.dataset.fsLabel = label || '';
+    }
+    // An attached "<- file(...)" icon follows its node: ID "<id>-file".
+    function tagFile(fileId, nodeId) {
+        var f = document.getElementById(String(fileId)), n = document.getElementById(String(nodeId));
+        if (!f || !n) return;
+        f.dataset.fileOf = String(nodeId);
+        if (n.dataset.fsId) { f.dataset.fsId = n.dataset.fsId + '-file'; allIds[f.dataset.fsId] = true; }
+        if (n.dataset.fsClass) f.dataset.fsClass = n.dataset.fsClass;
     }
 
     // Pages (sheets): a top-level "pagebreak <name>" line starts a new, independent
@@ -104,10 +140,11 @@ window.addEventListener('DOMContentLoaded', function () {
 
         switch (tok) {
             case 'if': {
-                var label = tokens[i + 1] || '';
+                var label = sel[i + 1] ? sel[i + 1].text : '';
                 tokens[i + 1] = null;
                 var px = gx(L);
                 mkDiamond(L, px, label.trim(), i);
+                tagNode(i, i + 1, label.trim());
                 advance(L);
                 curX[L + 1] = gx(L);
                 if (laneY[L + 1] === undefined) laneY[L + 1] = gy(L) - TOP_BUFFER;
@@ -116,10 +153,11 @@ window.addEventListener('DOMContentLoaded', function () {
                 break;
             }
             case 'if2': {
-                var label = tokens[i + 1] || '';
+                var label = sel[i + 1] ? sel[i + 1].text : '';
                 tokens[i + 1] = null;
                 var px = gx(L);
                 mkDiamond(L, px, label.trim(), i, 'if2');
+                tagNode(i, i + 1, label.trim());
                 advance(L);
                 curX[L + 1] = px;
                 delete laneY[L + 1];
@@ -216,25 +254,29 @@ window.addEventListener('DOMContentLoaded', function () {
                 break;
             }
             case 'endflow': {
-                var efLabel = tokens[i + 1] || '';
-                if (efLabel && !['if','if2','else','endif','endthen','endflow','endelse','endprocess','then','none','file','db'].includes(efLabel.trim())) {
+                var efLabel = tokens[i + 1] || '', efSel = i;
+                if (efLabel && sameLine(i, i + 1) && !['if','if2','else','endif','endthen','endflow','endelse','endprocess','then','none','file','db'].includes(efLabel.trim())) {
                     tokens[i + 1] = null;
+                    efSel = i + 1;
+                    efLabel = sel[i + 1].text;
                 } else {
                     efLabel = '';
                 }
                 mkEndflow(L, gx(L), i, efLabel.trim());
+                tagNode(i, efSel, efLabel.trim());
                 advance(L);
                 break;
             }
             case 'file': {
-                var label = tokens[i + 1] || '';
+                var label = sel[i + 1] ? sel[i + 1].text : '';
                 tokens[i + 1] = null;
                 mkProcFile(L, gx(L), label.trim(), i, false);
+                tagNode(i, i + 1, label.trim());
                 advance(L);
                 break;
             }
             case 'db': {
-                var label = tokens[i + 1] || '';
+                var label = sel[i + 1] ? sel[i + 1].text : '';
                 tokens[i + 1] = null;
                 var trimmedDb = label.trim();
                 var fmDb = trimmedDb.match(/^(.*?)\s+<-\s+file\(([^)]*)\)\s*$/i);
@@ -244,13 +286,16 @@ window.addEventListener('DOMContentLoaded', function () {
                     var colX = gx(L);
                     var spot = attachedFileSpot(colX);
                     mkProcDb(L, colX, dbLabel, i);
+                    tagNode(i, i + 1, dbLabel);
                     advance(L);
                     var fileId = '__f' + i;
                     mkProcFile(L, spot.x, fileLabel !== 'none' ? fileLabel : '', fileId, true, gy(L) - spot.up);
                     if (spot.below) maxPlacedY = Math.max(maxPlacedY, gy(L) - spot.up);
                     autoConns.push({ fromId: fileId, fromSide: spot.fromSide, toId: i, toSide: spot.toSide });
+                    tagFile(fileId, i);
                 } else {
                     mkProcDb(L, gx(L), trimmedDb, i);
+                    tagNode(i, i + 1, trimmedDb);
                     advance(L);
                 }
                 break;
@@ -259,8 +304,10 @@ window.addEventListener('DOMContentLoaded', function () {
             case 'none':
                 break;
             default:
-                if (tok.trim()) {
-                    var trimmed = tok.trim();
+                if (tok.trim() && !sel[i].text) {
+                    console.warn('FlowScript: line with only selectors ignored: ' + tok.trim());
+                } else if (tok.trim()) {
+                    var trimmed = sel[i].text;
                     var fm = trimmed.match(/^(.*?)\s+<-\s+file\(([^)]*)\)\s*$/i);
                     if (fm) {
                         var procPart = fm[1].trim();
@@ -272,17 +319,20 @@ window.addEventListener('DOMContentLoaded', function () {
                         var spot = attachedFileSpot(colX);
                         // Process first so connectToPrev chains prev → process
                         mkProcDoc(L, colX, pLabel, pUrl, i);
+                        tagNode(i, i, pLabel);
                         advance(L);
                         // File placed above the process (or below it, see attachedFileSpot)
                         var fileId = '__f' + i;
                         mkProcFile(L, spot.x, fileLabel !== 'none' ? fileLabel : '', fileId, true, gy(L) - spot.up);
                         if (spot.below) maxPlacedY = Math.max(maxPlacedY, gy(L) - spot.up);
                         autoConns.push({ fromId: fileId, fromSide: spot.fromSide, toId: i, toSide: spot.toSide });
+                        tagFile(fileId, i);
                     } else {
                         var um = trimmed.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
                         var nodeLabel = um ? um[1].trim() : trimmed;
                         var nodeUrl   = (um && um[2] !== 'none') ? um[2].trim() : '';
                         mkProcDoc(L, gx(L), nodeLabel, nodeUrl, i);
+                        tagNode(i, i, nodeLabel);
                         advance(L);
                     }
                 }

@@ -82,6 +82,7 @@ The server exposes one tool, `render_flowchart`:
 | `include_layout` | boolean | `true` | Include the JSON layout (see below) |
 | `markdown_path` | string | none | Absolute path of a `.md` file to also write (see below) |
 | `title` | string | file name | Heading for the Markdown file |
+| `style` | string | none | `.flowstyle` text: positions, colours, extra connections (see below) |
 
 **Safe file writes.** Paths may come from an agent acting on untrusted content, so the
 MCP server only writes chart files: the name must end in `.png`, `.pdf` or `.md` to match
@@ -93,6 +94,33 @@ PNG results come back as an image the agent can look at. PDFs are saved to
 `output_path`, or to a temp file whose path is returned. The full language
 reference (`npx freeflowchart --syntax`) is in the tool description, so agents can write
 valid scripts without extra setup.
+
+## Styles: `#id`, `.class` and `.flowstyle`
+
+End a script line with `#id` or `.class` to name the node (they're removed from the
+label), then decorate it with a `.flowstyle` file, a small subset of CSS:
+
+```
+charge card #charge
+retry .error
+```
+```css
+.error  { fill: #fdecea; text: #c00000 }
+diamond { fill: #fff2cc }
+#charge { font-weight: bold }
+#check  { x: 400; y: 40 }          /* position, CSS px */
+#failed:top -> #start:bottom       /* extra connection */
+```
+
+- CLI: `name.flowstyle` next to `name.flowscript` is used by itself, or pass `--style <file>`
+  (`--style none` to skip it). MCP: pass the text as `style`.
+- Properties: `fill`, `border`, `text`, `border-width`, `border-style`, `font-weight`, and
+  `x` / `y` in a rule for one `#id`. Unknown properties and bad values are reported as warnings.
+- Markdown exports keep the style in a `flowstyle` code block, so they re-render the same.
+- The same files open in the [web app](https://flowscript-fe2b2.web.app), where you can drag
+  nodes, colour them from the toolbar and save both files back.
+
+Full reference: `npx freeflowchart --syntax`.
 
 ## Pages
 
@@ -161,6 +189,7 @@ image, and the CLI writes it with `--layout`:
 - Coordinates are CSS px from the image's top-left. Multiply by `scale` to get image pixels.
 - `type` is one of `process`, `decision`, `end`, `database` or `file`.
 - `line` is the 1-based script line that produced the node, so an agent knows which line to edit.
+- `ref` (`"#charge"`) and `classes` (`["error"]`) appear when the line names the node.
 - `issues` lists detected problems: `overlap` (two node boxes intersect) and
   `edge_crosses_node` (a connection line passes through a node it doesn't connect).
 
@@ -181,8 +210,8 @@ await r.close();
 
 ### Updating the renderer
 
-`renderer/` is a copy of `chart.js`, `connect.js` and `style.css` from the
-freeflowchart web app. `renderer/SOURCE_COMMIT` records which commit it came from.
+`renderer/` is a copy of `flowscript.js`, `chart.js`, `connect.js`, `flowstyle.js`
+and `style.css` from the freeflowchart web app. `renderer/SOURCE_COMMIT` records which commit it came from.
 After changing the web app, run:
 
 ```sh
@@ -190,8 +219,9 @@ npm run sync-renderer            # expects ../freeflowchart; or pass a path
 npm test
 ```
 
-`lib/tokenize.js` is a port of `getValue()` in the web app's `main.js`. The tests
-check that it matches the original whenever `../freeflowchart` is present.
+`lib/tokenize.js` is a port of `tokenize()` and `splitSelectors()` in the web app's
+`flowscript.js`. The tests check that it matches the original whenever
+`../freeflowchart` is present.
 
 ### Tests
 

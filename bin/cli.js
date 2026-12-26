@@ -2,13 +2,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { render, FORMATS } from '../lib/render.js';
-import { toMarkdown, extractScript, pageFile } from '../lib/markdown.js';
+import { toMarkdown, extractScript, extractStyle, pageFile } from '../lib/markdown.js';
 
-const USAGE = `Usage: freeflowchart [input.txt | input.md | -] -o <out.png|out.pdf|out.md> [options]
+const USAGE = `Usage: freeflowchart [input.flowscript | input.txt | input.md | -] -o <out.png|out.pdf|out.md> [options]
        freeflowchart mcp        Run as an MCP server (stdio) for AI agents
 
 Renders a FlowScript file to PNG or PDF. Reads stdin when input is "-" or omitted.
-An input .md file (from a previous md export) is read from its flowscript code block.
+An input .md file (from a previous md export) is read from its flowscript code block
+(and its flowstyle block, if any). For input name.flowscript (or name.txt), a
+name.flowstyle file next to it is used as the style unless --style is given.
 
 Options:
   -o, --output <file>   Output file. Format comes from the extension unless --format is set.
@@ -22,6 +24,8 @@ Options:
                         Otherwise every page is rendered: PNG pages are written as
                         out-1.png, out-2.png, …; PDF gets one page per chart page.
   -t, --title <text>    Heading for md output (default: the file name)
+      --style <file>    .flowstyle file: positions, colours and extra connections
+                        (a CSS subset; see --syntax). "none" to ignore a sibling file.
   -l, --layout <file>   Also write the layout as JSON: node boxes (with source line
                         numbers), edges and detected issues. Use "-" for stdout.
       --syntax          Print the FlowScript language reference and exit.
@@ -43,6 +47,7 @@ function parseArgs(argv) {
             case '-l': case '--layout': opts.layout = val(); break;
             case '-t': case '--title': opts.title = val(); break;
             case '-p': case '--page': opts.page = Number(val()); break;
+            case '--style': opts.style = val(); break;
             case '--syntax': opts.syntax = true; break;
             case '-h': case '--help': opts.help = true; break;
             default:
@@ -79,17 +84,27 @@ async function main() {
         return;
     }
 
-    let script = opts.script;
+    let script = opts.script, style = '';
     if (script == null) {
         if (opts.input && opts.input !== '-') {
             script = fs.readFileSync(opts.input, 'utf8');
             if (/\.(md|markdown)$/i.test(opts.input)) {
+                style = extractStyle(script);
                 try { script = extractScript(script); } catch (err) { fail(`${opts.input}: ${err.message}`); }
+            } else if (opts.style === undefined) {
+                const sibling = opts.input.replace(/\.[^./\\]*$/, '') + '.flowstyle';
+                if (sibling !== opts.input && fs.existsSync(sibling)) {
+                    style = fs.readFileSync(sibling, 'utf8');
+                    process.stderr.write(`Using style ${sibling}\n`);
+                }
             }
         }
         else if (process.stdin.isTTY) fail('No input: pass a file, "-" for stdin, or -e "<script>"');
         else script = await readStdin();
     }
+
+    if (opts.style === 'none') style = '';
+    else if (opts.style !== undefined) style = fs.readFileSync(opts.style, 'utf8');
 
     let format = opts.format;
     if (!format && opts.output) format = path.extname(opts.output).slice(1).toLowerCase() || null;
@@ -104,7 +119,7 @@ async function main() {
     if (!opts.output && opts.layout === '-') fail('--layout - needs -o <file> for the image');
     if (!opts.output && process.stdout.isTTY) fail('Refusing to write binary to a terminal; pass -o <file>');
 
-    const result = await render(script, { format: format === 'md' ? 'png' : format, scale: opts.scale, page: opts.page });
+    const result = await render(script, { format: format === 'md' ? 'png' : format, scale: opts.scale, page: opts.page, style });
     if (opts.page && opts.page > result.pageCount) fail(`--page ${opts.page}: the script has ${result.pageCount} page(s)`);
     const pages = result.pages;
     const n = pages.length;
@@ -124,6 +139,7 @@ async function main() {
         fs.writeFileSync(mdFile, toMarkdown(script, {
             title: opts.title || path.basename(mdFile, path.extname(mdFile)),
             imagePaths: pngFiles.map((f) => path.relative(path.dirname(path.resolve(mdFile)), path.resolve(f))),
+            style,
         }));
         process.stderr.write(`Wrote ${mdFile}\n`);
     } else if (opts.output && format === 'png') {

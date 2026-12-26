@@ -34,6 +34,10 @@ server.registerTool(
             'Scripts with several pages ("pagebreak <name>" lines) render one image per page; files are ' +
             'saved as name-1.png, name-2.png, …, a PDF gets one page per chart page, and the Markdown ' +
             'gets one section per page. The layout then has a "pages" array.\n\n' +
+            'Pass style (the text of a .flowstyle file, a CSS subset described below) to position nodes, ' +
+            'colour them, or add connections. Nodes are named in the script with #id / .class at the end of ' +
+            'their line. Layout nodes include "ref" ("#id") and "classes" when set; style problems are ' +
+            'reported as renderer warnings.\n\n' +
             'Saved files must end in .png, .pdf or .md (matching the format), cannot be in hidden or system ' +
             'folders, and an existing file is only replaced if freeflowchart created it.\n\n' +
             SPEC,
@@ -48,11 +52,14 @@ server.registerTool(
             markdown_path: z.string().optional().describe(
                 'Absolute path of a .md file to write: image, step outline and FlowScript source.'),
             title: z.string().optional().describe('Heading for the Markdown file (default: its file name)'),
+            style: z.string().optional().describe(
+                '.flowstyle text (CSS subset): e.g. "#check { x: 400; y: 40 }\\n.error { fill: #fdecea; text: #c00000 }". ' +
+                'Selectors: #id, .class, or a node type (process, db, file, diamond, endflow).'),
         },
     },
-    async ({ script, format, output_path, scale, include_layout, markdown_path, title }) => {
+    async ({ script, format, output_path, scale, include_layout, markdown_path, title, style }) => {
         try {
-            const result = await renderer.render(script, { format, scale });
+            const result = await renderer.render(script, { format, scale, style });
             const pages = result.pages;
             const n = pages.length;
 
@@ -74,6 +81,7 @@ server.registerTool(
                 const md = toMarkdown(script, {
                     title: title || path.basename(mdPath).replace(/\.(md|markdown)$/i, ''),
                     imagePaths: pngPaths.map((p) => path.relative(path.dirname(mdPath), p)),
+                    style,
                 });
                 writes.push([mdPath, md, 'Markdown']);
             }

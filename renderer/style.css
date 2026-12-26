@@ -47,7 +47,7 @@ html,body{
     width: 0;
     height: 0;
     border: 110px solid transparent;
-    border-bottom: 65px solid gainsboro;
+    border-bottom: 65px solid var(--fs-fill, gainsboro);
     position: relative;
     top: -25px;
 }
@@ -60,7 +60,7 @@ html,body{
     width: 0;
     height: 0;
     border: 110px solid transparent;
-    border-top: 66px solid gainsboro;
+    border-top: 66px solid var(--fs-fill, gainsboro);
 }
 
 .line{
@@ -339,8 +339,8 @@ li.half div.endflow {
     left: -1px;
     right: -1px;
     height: 40px;
-    background: #bdd9ff;
-    border: 1px solid #6ab0ff;
+    background: var(--fs-fill, #bdd9ff);
+    border: 1px solid var(--fs-border, #6ab0ff);
     border-radius: 50%;
     z-index: 1;
 }
@@ -351,8 +351,8 @@ li.half div.endflow {
     left: -1px;
     right: -1px;
     height: 40px;
-    background: #e8f4ff;
-    border: 1px solid #6ab0ff;
+    background: var(--fs-fill, #e8f4ff);
+    border: 1px solid var(--fs-border, #6ab0ff);
     border-radius: 50%;
 }
 .proc-db-label {
@@ -408,10 +408,15 @@ li.half div.endflow {
     position: fixed;
     top: 14px;
     left: 14px;
+    right: 14px;
     z-index: 1000;
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
+    pointer-events: none;   /* the empty part of the bar doesn't block the chart */
 }
+.toolbar > * { pointer-events: auto; }
 
 .tool-btn {
     padding: 6px 16px;
@@ -426,6 +431,11 @@ li.half div.endflow {
     background: #4a9eff;
     color: white;
     border-color: #4a9eff;
+}
+
+.tool-btn:disabled {
+    color: #bbb;
+    cursor: default;
 }
 
 /* hide dots in move mode */
@@ -485,8 +495,8 @@ li.d .conn-dot-right  { top: 146px; }
 /* if2: yes=bottom, no=right — swap y/n label positions + distinct color */
 li.d.if2 .y { right: 65px;  top: auto; bottom: 75px; }
 li.d.if2 .n { right: -32px; bottom: auto; top: 116px; }
-li.d.if2 .diamond          { border-bottom-color: #a8d0ff; }
-li.d.if2 .diamond::after   { border-top-color: #a8d0ff; }
+li.d.if2 .diamond          { border-bottom-color: var(--fs-fill, #a8d0ff); }
+li.d.if2 .diamond::after   { border-top-color: var(--fs-fill, #a8d0ff); }
 /* --- sheet tabs (pagebreak pages) --- */
 body.has-sheet-tabs { padding-bottom: 48px; }
 .sheet-tabs {
@@ -517,3 +527,146 @@ body.has-sheet-tabs { padding-bottom: 48px; }
     margin-top: -1px;
     border-top: 1px solid #fff;
 }
+
+/* Area selection (drag.js) */
+#select-box {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    border: 1px dashed #3b82f6;
+    background: rgba(59, 130, 246, 0.08);
+    pointer-events: none;
+}
+
+li.selected p.process,
+li.selected div.endflow,
+li.selected .proc-doc,
+li.selected .proc-file,
+li.selected .proc-db {
+    outline: 2px solid #3b82f6;
+    outline-offset: 3px;
+}
+/* the diamond is drawn with borders, so an outline would be a box: glow the shape */
+li.d.selected .diamond {
+    filter: drop-shadow(0 0 1.5px #3b82f6) drop-shadow(0 0 1.5px #3b82f6) drop-shadow(0 0 1px #3b82f6);
+}
+
+/* Left editor sidebar (sidebar.js) */
+:root { --sidebar-w: 340px; }
+.sidebar {
+    position: fixed;
+    top: 0; bottom: 0; left: 0;
+    width: var(--sidebar-w);
+    z-index: 1100;
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    background: #fafafa;
+    border-right: 1px solid #ddd;
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 13px;
+}
+body.sidebar-open .sidebar   { display: flex; }
+body.sidebar-open            { padding-left: var(--sidebar-w); }
+body.sidebar-open .toolbar   { left: calc(var(--sidebar-w) + 14px); }
+body.sidebar-open .sheet-tabs { left: var(--sidebar-w); }
+.sb-head { display: flex; align-items: center; justify-content: space-between; }
+.sb-brand { font-weight: 600; font-size: 15px; color: #333; }
+.sb-close { border: none; background: none; font-size: 18px; color: #888; cursor: pointer; padding: 0 4px; }
+.sb-close:hover { color: #333; }
+.sb-label { font-weight: 600; color: #555; cursor: default; }
+.sb-text, .sb-style {
+    width: 100%;
+    resize: none;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 8px;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    tab-size: 2;
+    background: white;
+}
+.sb-text { flex: 1; min-height: 120px; }
+.sb-style { height: 140px; margin-top: 6px; }
+.sb-style-box summary { cursor: pointer; }
+.sb-actions { display: flex; align-items: center; gap: 8px; }
+.sb-note { color: #b26b00; font-size: 12px; }
+.sb-help { color: #888; font-size: 11px; line-height: 1.4; margin: 0; }
+
+/* Long labels (labels.js): wrap, then "…" after N lines */
+.fs-clamp {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+.proc-doc-label > .fs-clamp,
+.proc-file-label > .fs-clamp,
+p.process > .fs-clamp   { -webkit-line-clamp: 4; line-clamp: 4; }
+.d-body > .fs-clamp      { -webkit-line-clamp: 3; line-clamp: 3; }
+.proc-db-label > .fs-clamp { -webkit-line-clamp: 2; line-clamp: 2; }
+.endflow-label { text-overflow: ellipsis; }
+/* exports show the full text */
+body.fs-exporting .fs-clamp { display: block; overflow: visible; -webkit-line-clamp: unset; line-clamp: unset; }
+#fs-tip {
+    display: none;
+    position: fixed;
+    z-index: 2000;
+    max-width: 320px;
+    padding: 6px 10px;
+    border-radius: 4px;
+    background: rgba(40, 40, 40, 0.92);
+    color: white;
+    font: 13px/1.4 system-ui, -apple-system, sans-serif;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Fill / text colour tools (colors.js) */
+.tool-split { display: inline-flex; }
+.tool-split .tool-btn { position: relative; padding: 6px 10px 9px; }
+.tool-split .tool-btn:first-child { border-radius: 4px 0 0 4px; }
+.tool-split .tool-caret { border-left: none; border-radius: 0 4px 4px 0; padding: 6px 5px; font-size: 10px; }
+.tool-swatch {
+    position: absolute;
+    left: 7px; right: 7px; bottom: 4px;
+    height: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+}
+.color-pop {
+    display: none;
+    position: fixed;
+    z-index: 1200;
+    padding: 8px;
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+    font: 12px system-ui, -apple-system, sans-serif;
+    width: 236px;
+}
+.cp-title { font-weight: 600; color: #555; margin-bottom: 6px; }
+.cp-none {
+    width: 100%;
+    margin-bottom: 6px;
+    padding: 4px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #fafafa;
+    cursor: pointer;
+    text-align: left;
+}
+.cp-none:hover { background: #eef4ff; }
+.cp-grid { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.cp-swatch {
+    width: 19px; height: 19px;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    border-radius: 2px;
+    cursor: pointer;
+    padding: 0;
+}
+.cp-swatch:hover { outline: 2px solid #4a9eff; outline-offset: 1px; }
+.cp-custom { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: #333; cursor: pointer; }
+.cp-custom input { width: 32px; height: 22px; border: none; padding: 0; background: none; cursor: pointer; }

@@ -2,23 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { tokenize } from '../lib/tokenize.js';
+import { tokenize, tokenizeWithLines, splitSelectors } from '../lib/tokenize.js';
 
-// Parity check against the web app's original tokenizer (sibling checkout).
-const MAIN_JS = new URL('../../freeflowchart/main.js', import.meta.url);
-const haveOriginal = fs.existsSync(MAIN_JS);
+// Parity check against the web app's tokenizer (sibling checkout).
+const FLOWSCRIPT_JS = new URL('../../freeflowchart/flowscript.js', import.meta.url);
+const haveOriginal = fs.existsSync(FLOWSCRIPT_JS);
 
-function originalTokenize(script) {
-    const store = {};
-    const ctx = {
-        console: { log() {} },
-        sessionStorage: { setItem: (k, v) => { store[k] = v; } },
-        window: { location: {}, addEventListener() {} },
-    };
+function original() {
+    const ctx = { window: {}, console: { warn() {} } };
     vm.createContext(ctx);
-    vm.runInContext(fs.readFileSync(MAIN_JS, 'utf8'), ctx);
-    ctx.getValue(script.replace(/\n\r?/g, ' <>') + '<>');
-    return JSON.parse(store.src);
+    vm.runInContext(fs.readFileSync(FLOWSCRIPT_JS, 'utf8'), ctx);
+    return ctx.window.FlowScript;
 }
 
 const SAMPLES = [
@@ -27,10 +21,25 @@ const SAMPLES = [
     'if2 member?\n  then\n    apply discount\n  endthen\nendif\nif2 coupon?\n  then\n    apply coupon\n  endthen\nendif\nprocess payment\nendflow',
     'none of the above\nfile spec.pdf\nendprocess\n\n   indented   label  \nendflow',
     'pagebreak Plan A\nstart\nendflow\npagebreak\nnext\npagebreak Plan C\nx\nendflow\npagebreak',
+    'charge card #charge .money\nif ok? #check\n  then\n    fix issue #5\n  endthen\nendif\nendflow #done\r\nrelease v1.2 .x .y',
 ];
 
 test('matches the web app tokenizer', { skip: !haveOriginal && 'freeflowchart checkout not found' }, () => {
-    for (const s of SAMPLES) assert.deepEqual(tokenize(s), originalTokenize(s), s);
+    const FS = original();
+    for (const s of SAMPLES) {
+        const o = FS.tokenize(s);
+        assert.deepEqual(tokenize(s), Array.from(o.tokens), s);
+        assert.deepEqual(tokenizeWithLines(s).map((t) => t.line - 1), Array.from(o.lines), s);
+    }
+});
+
+test('matches the web app selector parsing', { skip: !haveOriginal && 'freeflowchart checkout not found' }, () => {
+    const FS = original();
+    for (const s of ['charge card #charge .money', 'fix issue #5', 'release v1.2', 'see #notes here',
+        'a #x #y', '#only', 'ship order #ship .happy', '  ']) {
+        const o = FS.splitSelectors(s);
+        assert.deepEqual(splitSelectors(s), { text: o.text, id: o.id, classes: Array.from(o.classes) }, s);
+    }
 });
 
 test('keyword at line start splits off the label', () => {
