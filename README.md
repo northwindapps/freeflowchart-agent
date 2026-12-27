@@ -1,34 +1,63 @@
 # freeflowchart
 
-Turn plain text into a flowchart image. Write steps and decisions in
-[FlowScript](https://flowscript-fe2b2.web.app), a tiny line-based language, and get
-a PNG, PDF or Markdown document back. It works from the command line and as an MCP server, so AI
-agents (Claude Code, Claude Desktop, Cursor, …) can draw flowcharts and check
-the result. Rendering runs locally in headless Chrome, with no network calls.
+[![npm](https://img.shields.io/npm/v/freeflowchart)](https://www.npmjs.com/package/freeflowchart)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.northwindapps%2Ffreeflowchart-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=freeflowchart)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+**Let your AI agent draw flowcharts.** freeflowchart turns a few lines of plain text into
+a clean flowchart PNG, PDF or Markdown doc. It runs as an MCP server for Claude Code,
+Claude Desktop, Cursor and other clients, and as a CLI. Everything renders locally in
+headless Chrome: no account, no API key, and rendering makes no network calls.
+
+![A checkout flowchart rendered by freeflowchart](https://raw.githubusercontent.com/northwindapps/freeflowchart-agent/main/docs/example.png)
+
+<details>
+<summary>The text behind this chart</summary>
 
 ```
-start
-if member?
+receive order
+if in stock? #stock
   then
-    apply discount
+    charge card #charge
   endthen
 else
-    regular price
+    notify customer .warn
+    endflow backordered
   endelse
 endif
-endflow done
+if2 payment declined?
+  then
+    endflow payment failed .error
+  endthen
+endif
+db save order
+endflow shipped #done
 ```
 
-Try the same language interactively at <https://flowscript-fe2b2.web.app>.
+Optional colours, in a `.flowstyle` file next to it:
 
-## Requirements
+```css
+diamond { fill: #fff2cc }
+.error  { fill: #fdecea; text: #c00000 }
+.warn   { fill: #fff4e5 }
+#charge { font-weight: bold }
+#done   { fill: #e6f4ea }
+```
 
-Node.js 18 or later and Chrome. An installed Google Chrome is used when present.
-Otherwise a headless Chrome is downloaded once on first use into
-`~/.cache/freeflowchart` (override with `FREEFLOWCHART_CACHE_DIR`). To use a
-specific browser, set `PUPPETEER_EXECUTABLE_PATH`.
+</details>
 
-## Use with AI agents (MCP)
+## Why
+
+- **Made for agents.** The language reference is in the tool description, so the agent
+  writes valid charts with no setup. PNGs come back as images it can look at, plus a JSON
+  layout that flags overlapping nodes and crossing lines, so it can check and fix its own work.
+- **Text in, diagram out.** Charts live as small text files you can diff, review and keep in
+  a repo. Markdown export adds a step list and keeps the source, so the doc stays editable.
+- **Local and private.** No server, no upload. Your flows never leave your machine.
+- **Editable by hand.** Open the same files in the free [web editor](https://flowscript-fe2b2.web.app)
+  to drag nodes, recolour them and save the changes back.
+
+## Quick start (MCP)
 
 Claude Code:
 
@@ -49,8 +78,16 @@ Claude Desktop, Cursor and other clients (`mcpServers` config):
 }
 ```
 
-The agent learns the language from the tool description, so no setup or
-prompting is needed. Just ask it to draw a flowchart.
+Then just ask, for example:
+
+> Draw a flowchart of our signup process and save it as docs/signup.md
+
+### Requirements
+
+Node.js 18 or later and Chrome. An installed Google Chrome is used when present.
+Otherwise a headless Chrome is downloaded once on first use into
+`~/.cache/freeflowchart` (override with `FREEFLOWCHART_CACHE_DIR`). To use a
+specific browser, set `PUPPETEER_EXECUTABLE_PATH`.
 
 ## Command line
 

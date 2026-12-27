@@ -1,0 +1,5 @@
+diamond { fill: #fff2cc }
+.error  { fill: #fdecea; text: #c00000 }
+.warn   { fill: #fff4e5 }
+#charge { font-weight: bold }
+#done   { fill: #e6f4ea }

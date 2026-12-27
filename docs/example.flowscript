@@ -1,0 +1,17 @@
+receive order
+if in stock? #stock
+  then
+    charge card #charge
+  endthen
+else
+    notify customer .warn
+    endflow backordered
+  endelse
+endif
+if2 payment declined?
+  then
+    endflow payment failed .error
+  endthen
+endif
+db save order
+endflow shipped #done
