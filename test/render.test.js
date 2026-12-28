@@ -144,3 +144,20 @@ test('style colours reach the drawn nodes', async () => {
     const plain = await r.render('x #x', { scale: 1 });
     assert.notDeepEqual(red.buffer, plain.buffer);
 });
+
+test('while loop: back to the check, else dead end, "no" goes on', async () => {
+    const out = await r.render('while orders left?\nif in stock?\nthen\nship\nendthen\nelse\nnotify\nendelse\nendif\nendwhile\nreport', { scale: 1 });
+    const name = Object.fromEntries(out.layout.nodes.map((n) => [n.id, n.label]));
+    assert.deepEqual(out.layout.edges.map((e) => `${name[e.from]} > ${name[e.to]}`).sort(), [
+        'in stock? > notify', 'in stock? > ship', 'orders left? > in stock?', 'orders left? > report', 'ship > orders left?',
+    ]);
+    assert.deepEqual(out.layout.issues, []);
+});
+
+test('"no" of a nested if without else skips the outer else', async () => {
+    const out = await r.render('if a?\nthen\nif b?\nthen\nc\nendthen\nendif\nendthen\nelse\nd\nendelse\nendif\nlast', { scale: 1 });
+    const name = Object.fromEntries(out.layout.nodes.map((n) => [n.id, n.label]));
+    const to = out.layout.edges.filter((e) => name[e.from] === 'b?').map((e) => name[e.to]).sort();
+    assert.deepEqual(to, ['c', 'last']);
+    assert.deepEqual(out.layout.issues, []);
+});

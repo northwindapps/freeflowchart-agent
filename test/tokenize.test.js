@@ -16,6 +16,7 @@ function original() {
 }
 
 const SAMPLES = [
+    'a\nwhile items left? #loop\n  take item\nendwhile\nwhile\nendwhile\nendflow',
     'start\nif ok?\n  then\n    do yes\n  endthen\nelse\n    do no\n  endelse\nendif\nfinish (https://example.com)\nendflow done',
     'start\ndb Product Catalog <- file(products.xlsx)\nselect item\ncheckout\nendflow done',
     'if2 member?\n  then\n    apply discount\n  endthen\nendif\nif2 coupon?\n  then\n    apply coupon\n  endthen\nendif\nprocess payment\nendflow',

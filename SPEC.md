@@ -12,6 +12,7 @@ FlowScript is a line-based text format that renders to a left-to-right flowchart
   capitalize it (`None of the above`), since keywords are case-sensitive.
 - Every `if`/`if2` needs a `then … endthen` block and a closing `endif`.
   `if` may also have one `else … endelse` block between `endthen` and `endif`.
+- Every `while` needs a closing `endwhile`.
 
 ## Keywords
 
@@ -25,6 +26,7 @@ FlowScript is a line-based text format that renders to a left-to-right flowchart
 | `then` / `endthen` | Start / end the "yes" branch (drawn downward) |
 | `else` / `endelse` | Start / end the "no" branch |
 | `endif` | Close the if block; the flow continues to the right |
+| `while <question>` / `endwhile` | Loop: a decision diamond; the lines in between are the "yes" path and lead back to it. "no" continues to the next node after `endwhile` |
 | `endflow` | Terminator circle |
 | `endflow <text>` | Terminator circle with `<text>` beneath it |
 | `db <name>` | Database cylinder |
@@ -33,6 +35,16 @@ FlowScript is a line-based text format that renders to a left-to-right flowchart
 | `none` | Spacer: no node. Use it to leave a branch empty |
 | `endprocess` | No-op marker (accepted for compatibility) |
 | `pagebreak <name>` | Start a new, independent page (sheet). Name optional (default "Page N") |
+
+## Loops
+
+- Put the loop's steps between `while` and `endwhile`; the line back to the check is drawn
+  automatically (don't add it in the style). Loops can be nested and can contain `if` blocks.
+- `endflow` inside a loop ends the whole flow there.
+- **When a loop ends with an `if/else`, the last box of the `else` branch is a dead end:** only the
+  `then` side goes back to the check (the `else` side does only if there is no other way back).
+  To send both sides back, add a step after `endif`.
+- There is no `break`: to leave a loop early for a later step, add a connection in the style.
 
 ## Multiple flows in one chart
 
@@ -44,7 +56,7 @@ flow below the previous one. A plain text line before it works as that flow's ti
 A top-level `pagebreak <name>` line starts a new, independent page, like a sheet in a
 spreadsheet: use it for alternatives (Plan A / Plan B) or to split a long flow so each
 image stays readable. Each page renders as its own image (PDF: one page each). A
-`pagebreak` inside an `if` block is ignored. Pages are not connected automatically; to
+`pagebreak` inside an `if` or `while` block is ignored. Pages are not connected automatically; to
 show a flow continues, end it with e.g. `endflow continues on Payment`.
 
 ## Naming nodes: `#id` and `.class`
@@ -64,7 +76,7 @@ if card valid? #check
   the label: `charge card #charge` draws a box labelled `charge card`.
 - Words that don't fit the pattern stay in the label: `fix issue #5` (digit), `release v1.2`
   (no space before the dot), `see #notes here` (not at the end).
-- Selectors work on process, `db`, `file`, `if`/`if2` and `endflow` lines (`endflow #done` is an
+- Selectors work on process, `db`, `file`, `if`/`if2`, `while` and `endflow` lines (`endflow #done` is an
   unlabelled end with ID `done`). A file attached with `<- file(...)` gets the ID `<id>-file`.
 - By themselves they change nothing. They name nodes for a style (below) and appear in the
   layout as `ref` (`"#charge"`) and `classes`.
@@ -144,6 +156,24 @@ if2 coupon?
 endif
 process payment
 endflow
+```
+
+Loop:
+```
+open order list
+while orders left?
+  take next order
+  if in stock?
+    then
+      ship order
+    endthen
+  else
+      notify customer
+    endelse
+  endif
+endwhile
+send daily report
+endflow done
 ```
 
 Two flows in one chart:

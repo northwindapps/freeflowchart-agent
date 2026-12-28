@@ -103,3 +103,21 @@ test('selectors are left out of the outline; style round-trips', async () => {
     assert.equal(extractStyle(md), style);
     assert.equal(extractStyle(toMarkdown(script)), '');
 });
+
+test('while loops in the outline', () => {
+    const s = 'while rows left?\nread row\nif ok?\nthen\nsave\nendthen\nendif\nendwhile\nreport';
+    assert.deepEqual(toOutline(parseSteps(s)), [
+        '1. **Loop while:** rows left?',
+        '   - **Yes:**',
+        '     1. read row',
+        '     2. **Decision:** ok?',
+        '        - **Yes:**',
+        '          1. save',
+        '        - **No:** continue to the next step',
+        '   - **No:** continue to the next step',
+        '2. report',
+    ]);
+    for (const bad of ['endwhile\nx', 'while a?\nthen\nb\nendif', 'if a?\nthen\nendwhile\nb', 'while a?\nendthen\nelse']) {
+        assert.ok(Array.isArray(toOutline(parseSteps(bad))), bad);
+    }
+});

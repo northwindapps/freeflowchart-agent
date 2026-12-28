@@ -2,7 +2,7 @@
 // Spec: docs/flowscript-format.md. Used by index.html, gui.html and chart.html.
 (function () {
     var RESERVED = ['if', 'if2', 'else', 'endif', 'endthen', 'endflow', 'none', 'then',
-                    'endprocess', 'endelse', 'file', 'db', 'pagebreak'];
+                    'endprocess', 'endelse', 'file', 'db', 'pagebreak', 'while', 'endwhile'];
     var NAME = '[A-Za-z][A-Za-z0-9_-]*';
     var SEL_RE = new RegExp('^[#.]' + NAME + '$');
     var NAME_RE = new RegExp('^' + NAME + '$');
